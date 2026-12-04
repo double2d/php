@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 560" width="700" height="560">
+  <defs>
+    <linearGradient id="bgAbout" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="50%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <rect width="700" height="560" fill="url(#bgAbout)"/>
+  <circle cx="140" cy="120" r="65" fill="#ffffff" fill-opacity="0.35"/>
+  <circle cx="560" cy="140" r="40" fill="#ffffff" fill-opacity="0.28"/>
+  <path d="M0 390 Q 175 320, 350 385 T 700 365 L 700 560 L 0 560 Z" fill="#0369a1" fill-opacity="0.55"/>
+  <path d="M0 445 Q 200 395, 420 455 T 700 430 L 700 560 L 0 560 Z" fill="#0c4a6e" fill-opacity="0.45"/>
+  <!-- Stack of new books -->
+  <g transform="translate(185, 165)">
+    <rect x="20" y="150" width="290" height="52" rx="10" fill="#ffffff" stroke="#0369a1" stroke-width="5"/>
+    <rect x="45" y="166" width="140" height="10" rx="5" fill="#7dd3fc"/>
+    <rect x="0" y="92" width="290" height="52" rx="10" fill="#f0f9ff" stroke="#0284c7" stroke-width="5"/>
+    <rect x="30" y="108" width="170" height="10" rx="5" fill="#38bdf8"/>
+    <rect x="35" y="34" width="270" height="52" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="5"/>
+    <rect x="65" y="50" width="150" height="10" rx="5" fill="#0ea5e9"/>
+  </g>
+</svg>
