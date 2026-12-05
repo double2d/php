@@ -504,6 +504,70 @@
             height: 100%;
             object-fit: cover;
         }
+
+        /* Cụm nút liên hệ tư vấn cố định góc dưới phải (Facebook + Hotline) */
+        .floating-contact {
+            position: fixed;
+            right: 18px;
+            bottom: 22px;
+            z-index: 1036;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+        }
+
+        .contact-pill-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 14px 6px 8px;
+            border-radius: 999px;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 0.86rem;
+            color: var(--ocean-900);
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1.5px solid rgba(56, 189, 248, 0.55);
+            box-shadow: 0 8px 24px rgba(2, 132, 199, 0.22);
+            transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+        }
+
+        .contact-pill-btn:hover {
+            transform: translateY(-2px);
+            background: #ffffff;
+            color: var(--ocean-700);
+            box-shadow: 0 12px 28px rgba(2, 132, 199, 0.3);
+        }
+
+        .contact-icon-circle {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: 1.15rem;
+            flex-shrink: 0;
+        }
+
+        .contact-fb-circle {
+            background: linear-gradient(135deg, #1877f2, #0d5bd9);
+        }
+
+        .contact-phone-circle {
+            background: linear-gradient(135deg, #0ea5e9, #0369a1);
+            animation: phonePulse 2.2s infinite;
+        }
+
+        @keyframes phonePulse {
+            0% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.55); }
+            70% { box-shadow: 0 0 0 10px rgba(14, 165, 233, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0); }
+        }
     </style>
     @stack('styles')
 </head>
@@ -528,13 +592,14 @@
             </button>
 
             <div class="collapse navbar-collapse gap-3" id="mainNavbar">
-                <form action="{{ route('books.index') }}" method="GET" class="d-flex mx-lg-auto my-2 my-lg-0 flex-grow-1" style="max-width: 420px;">
+                <form action="{{ route('books.index') }}" method="GET" class="d-flex mx-lg-auto my-2 my-lg-0 flex-grow-1 position-relative" style="max-width: 420px;">
                     <div class="input-group search-pill">
-                        <input type="text" name="q" value="{{ request('q') }}" class="form-control border-0 bg-transparent shadow-none" placeholder="Tìm tên sách, tác giả, ISBN...">
+                        <input type="text" id="nav-search-input" name="q" value="{{ request('q') }}" autocomplete="off" class="form-control border-0 bg-transparent shadow-none" placeholder="Tìm tên sách, tác giả, ISBN...">
                         <button class="btn border-0 text-primary pe-3" type="submit" title="Tìm kiếm">
                             <i class="bi bi-search"></i>
                         </button>
                     </div>
+                    <div id="nav-search-suggest" class="list-group position-absolute top-100 start-0 end-0 mt-2 shadow rounded-4 overflow-hidden d-none" style="z-index: 1050;"></div>
                 </form>
 
                 <ul class="navbar-nav align-items-lg-center gap-lg-1">
@@ -635,6 +700,22 @@
         </button>
     </div>
 
+    {{-- Cụm nút liên hệ tư vấn cố định góc dưới bên phải --}}
+    <div class="floating-contact" aria-label="Liên hệ tư vấn">
+        <a href="https://www.facebook.com/chinkhaaa" target="_blank" rel="noopener noreferrer" class="contact-pill-btn" title="Nhắn tin Facebook tư vấn">
+            <span class="contact-icon-circle contact-fb-circle">
+                <i class="bi bi-facebook"></i>
+            </span>
+            <span class="d-none d-sm-inline">Tư vấn Facebook</span>
+        </a>
+        <a href="tel:0888213445" class="contact-pill-btn" title="Gọi tư vấn: 0888213445">
+            <span class="contact-icon-circle contact-phone-circle">
+                <i class="bi bi-telephone-fill"></i>
+            </span>
+            <span>0888.213.445</span>
+        </a>
+    </div>
+
     @if (session('success') || session('error'))
         <div class="container mt-3">
             @if (session('success'))
@@ -702,6 +783,8 @@
                             <li><a href="{{ route('login') }}">Đăng nhập</a></li>
                             <li><a href="{{ route('register') }}">Đăng ký thành viên</a></li>
                         @endauth
+                        <li><a href="tel:0888213445"><i class="bi bi-telephone-fill me-1"></i>Hotline tư vấn: 0888 213 445</a></li>
+                        <li><a href="https://www.facebook.com/chinkhaaa" target="_blank" rel="noopener noreferrer"><i class="bi bi-facebook me-1"></i>Facebook: facebook.com/chinkhaaa</a></li>
                     </ul>
                 </div>
             </div>
@@ -714,6 +797,53 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        (function () {
+            const input = document.getElementById('nav-search-input');
+            const box = document.getElementById('nav-search-suggest');
+            if (!input || !box) return;
+
+            let timer = null;
+            input.addEventListener('input', function () {
+                const q = this.value.trim();
+                clearTimeout(timer);
+                if (q.length < 2) {
+                    box.classList.add('d-none');
+                    box.innerHTML = '';
+                    return;
+                }
+                timer = setTimeout(async function () {
+                    try {
+                        const res = await fetch('{{ route('books.suggest') }}?q=' + encodeURIComponent(q));
+                        const items = await res.json();
+                        if (!items.length) {
+                            box.classList.add('d-none');
+                            box.innerHTML = '';
+                            return;
+                        }
+                        box.innerHTML = items.map(item => `
+                            <a href="${item.url}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2 py-2">
+                                <div class="text-truncate">
+                                    <div class="fw-semibold small text-dark text-truncate">${item.title}</div>
+                                    <div class="text-muted" style="font-size: 0.74rem;">${item.author}</div>
+                                </div>
+                                <span class="badge rounded-pill" style="background:#e0f2fe;color:#0369a1;">${item.price}</span>
+                            </a>
+                        `).join('');
+                        box.classList.remove('d-none');
+                    } catch (e) {
+                        box.classList.add('d-none');
+                    }
+                }, 220);
+            });
+
+            document.addEventListener('click', function (e) {
+                if (!input.contains(e.target) && !box.contains(e.target)) {
+                    box.classList.add('d-none');
+                }
+            });
+        })();
+    </script>
     @stack('scripts')
 </body>
 </html>

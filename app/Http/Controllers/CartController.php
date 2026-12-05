@@ -60,6 +60,7 @@ class CartController extends Controller
     {
         $items = collect();
         $total = 0;
+        $warnings = [];
 
         if (Auth::check()) {
             $cart = Cart::with(['items.book.category'])->where('user_id', Auth::id())->first();
@@ -85,12 +86,32 @@ class CartController extends Controller
             }
         }
 
+        $trackedPrices = session('cart_prices', []);
+
         foreach ($items as $item) {
-            $unitPrice = $item->book->sale_price ?? $item->book->price;
+            $book = $item->book;
+            $unitPrice = (float) ($book->sale_price ?? $book->price);
             $total += $unitPrice * $item->quantity;
+
+            if (! $book->is_active || $book->stock_quantity < 1) {
+                $warnings[] = "Sách \"{$book->title}\" hiện đã hết hàng hoặc ngừng kinh doanh.";
+            } elseif ($item->quantity > $book->stock_quantity) {
+                $warnings[] = "Sách \"{$book->title}\" chỉ còn {$book->stock_quantity} cuốn trong kho (bạn đang chọn {$item->quantity}).";
+            }
+
+            if (isset($trackedPrices[$book->id]) && (float) $trackedPrices[$book->id] !== $unitPrice) {
+                $oldFormatted = number_format((float) $trackedPrices[$book->id], 0, ',', '.') . 'đ';
+                $newFormatted = number_format($unitPrice, 0, ',', '.') . 'đ';
+                $warnings[] = "Giá sách \"{$book->title}\" đã thay đổi từ {$oldFormatted} thành {$newFormatted}.";
+            }
+            $trackedPrices[$book->id] = $unitPrice;
         }
 
-        return view('cart.index', compact('items', 'total'));
+        if ($items->isNotEmpty()) {
+            session(['cart_prices' => $trackedPrices]);
+        }
+
+        return view('cart.index', compact('items', 'total', 'warnings'));
     }
 
     public function add(Request $request, Book $book)
@@ -124,6 +145,10 @@ class CartController extends Controller
             session(['cart' => $sessionCart]);
         }
 
+        $trackedPrices = session('cart_prices', []);
+        $trackedPrices[$book->id] = (float) ($book->sale_price ?? $book->price);
+        session(['cart_prices' => $trackedPrices]);
+
         if ($request->boolean('buy_now')) {
             return redirect()->route('cart.index')->with('success', "Đã thêm \"{$book->title}\" vào giỏ hàng.");
         }
@@ -134,23 +159,67 @@ class CartController extends Controller
     public function update(Request $request, int $itemId)
     {
         $quantity = max(1, (int) $request->input('quantity', 1));
+        $appliedQty = $quantity;
+        $itemSubtotal = 0;
+        $warning = null;
 
         if (Auth::check()) {
             $cart = Cart::where('user_id', Auth::id())->firstOrFail();
             $item = $cart->items()->with('book')->where('id', $itemId)->firstOrFail();
             $maxStock = max(1, $item->book->stock_quantity);
-            $item->update(['quantity' => min($quantity, $maxStock)]);
+            $appliedQty = min($quantity, $maxStock);
+            if ($quantity > $maxStock) {
+                $warning = "Chỉ còn {$maxStock} cuốn trong kho.";
+            }
+            $item->update(['quantity' => $appliedQty]);
+
+            $unitPrice = (float) ($item->book->sale_price ?? $item->book->price);
+            $itemSubtotal = $unitPrice * $appliedQty;
+
+            $cart->load('items.book');
+            $total = $cart->items->sum(fn ($i) => ($i->book ? ($i->book->sale_price ?? $i->book->price) * $i->quantity : 0));
+            $totalQty = (int) $cart->items->sum('quantity');
         } else {
             $sessionCart = session('cart', []);
             if (isset($sessionCart[$itemId])) {
                 $book = Book::find($itemId);
                 $maxStock = $book ? max(1, $book->stock_quantity) : $quantity;
-                $sessionCart[$itemId]['quantity'] = min($quantity, $maxStock);
+                $appliedQty = min($quantity, $maxStock);
+                if ($book && $quantity > $maxStock) {
+                    $warning = "Chỉ còn {$maxStock} cuốn trong kho.";
+                }
+                $sessionCart[$itemId]['quantity'] = $appliedQty;
                 session(['cart' => $sessionCart]);
+
+                if ($book) {
+                    $itemSubtotal = (float) ($book->sale_price ?? $book->price) * $appliedQty;
+                }
+            }
+
+            $books = Book::whereIn('id', array_keys($sessionCart))->get()->keyBy('id');
+            $total = 0;
+            $totalQty = 0;
+            foreach ($sessionCart as $bId => $row) {
+                $b = $books->get($bId);
+                if ($b) {
+                    $total += ($b->sale_price ?? $b->price) * (int) $row['quantity'];
+                    $totalQty += (int) $row['quantity'];
+                }
             }
         }
 
-        return back()->with('success', 'Đã cập nhật số lượng giỏ hàng.');
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'quantity' => $appliedQty,
+                'item_subtotal_formatted' => number_format((float) $itemSubtotal, 0, ',', '.') . 'đ',
+                'total_formatted' => number_format((float) $total, 0, ',', '.') . 'đ',
+                'total_quantity' => $totalQty,
+                'warning' => $warning,
+            ]);
+        }
+
+        return back()->with('success', $warning ?? 'Đã cập nhật số lượng giỏ hàng.');
     }
 
     public function remove(int $itemId)

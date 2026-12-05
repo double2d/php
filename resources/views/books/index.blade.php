@@ -62,6 +62,18 @@
                     </div>
 
                     <div class="mb-3">
+                        <label class="form-label small fw-semibold">Khoảng giá (VNĐ)</label>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <input type="number" name="min_price" value="{{ request('min_price') }}" min="0" step="1000" class="form-control form-control-sm rounded-3" placeholder="Từ">
+                            </div>
+                            <div class="col-6">
+                                <input type="number" name="max_price" value="{{ request('max_price') }}" min="0" step="1000" class="form-control form-control-sm rounded-3" placeholder="Đến">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label small fw-semibold">Sắp xếp</label>
                         <select name="sort" class="form-select rounded-3">
                             <option value="">Mới thêm gần đây</option>

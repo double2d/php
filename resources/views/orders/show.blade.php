@@ -27,6 +27,11 @@
                 <a href="{{ route('orders.index') }}" class="btn btn-ocean-outline btn-sm px-3">
                     <i class="bi bi-arrow-left me-1"></i>Danh sách đơn
                 </a>
+                @if ($order->payment_method === 'banking' && $order->payment_status === 'unpaid' && $order->status !== 'cancelled')
+                    <a href="{{ route('orders.payment', $order) }}" class="btn btn-ocean btn-sm px-3">
+                        <i class="bi bi-qr-code-scan me-1"></i>Quét mã thanh toán
+                    </a>
+                @endif
                 @if ($order->status === 'pending')
                     <form action="{{ route('orders.cancel', $order) }}" method="POST" onsubmit="return confirm('Bạn chắc chắn muốn hủy đơn hàng này?')">
                         @csrf
@@ -35,6 +40,12 @@
                         </button>
                     </form>
                 @endif
+                <form action="{{ route('orders.reorder', $order) }}" method="POST">
+                    @csrf
+                    <button type="submit" class="btn btn-ocean-outline btn-sm px-3">
+                        <i class="bi bi-arrow-repeat me-1"></i>Mua lại đơn này
+                    </button>
+                </form>
             </div>
         </div>
 

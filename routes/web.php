@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Route;
 // Storefront
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/books', [BookController::class, 'index'])->name('books.index');
+Route::get('/books-suggest', [BookController::class, 'suggest'])->name('books.suggest');
 Route::get('/books/{slug}', [BookController::class, 'show'])->name('books.show');
 
 // Cart (hỗ trợ cả khách vãng lai qua session và tài khoản qua DB)
@@ -110,7 +111,11 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+    Route::get('/orders/{order}/payment', [OrderController::class, 'payment'])->name('orders.payment');
+    Route::post('/orders/{order}/confirm-payment', [OrderController::class, 'confirmPayment'])->name('orders.confirmPayment');
+    Route::get('/orders/{order}/success', [OrderController::class, 'success'])->name('orders.success');
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
+    Route::post('/orders/{order}/reorder', [OrderController::class, 'reorder'])->name('orders.reorder');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');

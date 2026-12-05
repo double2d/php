@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Book;
 use App\Models\Category;
+use App\Models\Order;
 use App\Models\Review;
 use App\Models\Supplier;
 use App\Models\Tag;
@@ -43,6 +44,14 @@ class BookController extends Controller
             $query->whereNotNull('sale_price')->whereColumn('sale_price', '<', 'price');
         }
 
+        if ($request->filled('min_price') && is_numeric($request->input('min_price'))) {
+            $query->whereRaw('COALESCE(sale_price, price) >= ?', [(float) $request->input('min_price')]);
+        }
+
+        if ($request->filled('max_price') && is_numeric($request->input('max_price'))) {
+            $query->whereRaw('COALESCE(sale_price, price) <= ?', [(float) $request->input('max_price')]);
+        }
+
         match ($request->input('sort')) {
             'price_asc' => $query->orderByRaw('COALESCE(sale_price, price) ASC'),
             'price_desc' => $query->orderByRaw('COALESCE(sale_price, price) DESC'),
@@ -60,6 +69,35 @@ class BookController extends Controller
         $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
 
         return view('books.index', compact('books', 'categories', 'tags', 'suppliers'));
+    }
+
+    public function suggest(Request $request)
+    {
+        $q = trim((string) $request->input('q'));
+        if (mb_strlen($q) < 2) {
+            return response()->json([]);
+        }
+
+        $books = Book::where('is_active', true)
+            ->where(function ($query) use ($q) {
+                $query->where('title', 'like', "%{$q}%")
+                    ->orWhere('author', 'like', "%{$q}%")
+                    ->orWhere('isbn', 'like', "%{$q}%");
+            })
+            ->orderByDesc('is_featured')
+            ->take(6)
+            ->get(['id', 'title', 'slug', 'author', 'price', 'sale_price'])
+            ->map(function ($book) {
+                $final = $book->sale_price ?? $book->price;
+                return [
+                    'title' => $book->title,
+                    'author' => $book->author,
+                    'url' => route('books.show', $book->slug),
+                    'price' => number_format((float) $final, 0, ',', '.') . 'đ',
+                ];
+            });
+
+        return response()->json($books);
     }
 
     public function show(string $slug)
@@ -84,11 +122,22 @@ class BookController extends Controller
             ->take(4)
             ->get();
 
-        return view('books.show', compact('book', 'avgRating', 'relatedBooks'));
+        $canReview = Auth::check() && $this->hasPurchasedBook(Auth::id(), $book->id);
+        $hasReviewed = Auth::check() && $book->reviews->contains('user_id', Auth::id());
+
+        return view('books.show', compact('book', 'avgRating', 'relatedBooks', 'canReview', 'hasReviewed'));
     }
 
     public function storeReview(Request $request, Book $book)
     {
+        if (! $this->hasPurchasedBook(Auth::id(), $book->id)) {
+            return back()->with('error', 'Chỉ khách hàng đã mua và hoàn thành đơn hàng sách này mới được phép đánh giá.');
+        }
+
+        if (Review::where('user_id', Auth::id())->where('book_id', $book->id)->exists()) {
+            return back()->with('error', 'Bạn đã đánh giá cuốn sách này rồi.');
+        }
+
         $validated = $request->validate([
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
             'comment' => ['required', 'string', 'max:1000'],
@@ -106,5 +155,13 @@ class BookController extends Controller
         ]);
 
         return back()->with('success', 'Cảm ơn bạn đã gửi đánh giá cho cuốn sách này!');
+    }
+
+    private function hasPurchasedBook(int $userId, int $bookId): bool
+    {
+        return Order::where('user_id', $userId)
+            ->where('status', 'completed')
+            ->whereHas('items', fn ($q) => $q->where('book_id', $bookId))
+            ->exists();
     }
 }

@@ -15,7 +15,19 @@
 
     <div class="container py-4">
         <span class="section-pill mb-2"><i class="bi bi-receipt me-1"></i>Lịch sử mua sắm</span>
-        <h2 class="fw-bold mb-4" style="color: var(--ocean-900);">Đơn Hàng Của Tôi</h2>
+        <h2 class="fw-bold mb-3" style="color: var(--ocean-900);">Đơn Hàng Của Tôi</h2>
+
+        {{-- Lọc theo trạng thái --}}
+        <div class="d-flex flex-wrap gap-2 mb-4">
+            <a href="{{ route('orders.index') }}" class="category-chip {{ ! request('status') ? 'active' : '' }}">
+                Tất cả
+            </a>
+            @foreach ($statusLabels as $key => [$label, $badge])
+                <a href="{{ route('orders.index', ['status' => $key]) }}" class="category-chip {{ request('status') === $key ? 'active' : '' }}">
+                    {{ $label }}
+                </a>
+            @endforeach
+        </div>
 
         @if ($orders->isEmpty())
             <div class="p-5 rounded-4 bg-white text-center shadow-sm border" style="border-color: var(--ocean-100) !important;">
@@ -52,9 +64,17 @@
                                     <td class="small">{{ strtoupper($order->payment_method) }}</td>
                                     <td><span class="badge rounded-pill text-bg-{{ $badge }}">{{ $label }}</span></td>
                                     <td class="text-end">
-                                        <a href="{{ route('orders.show', $order) }}" class="btn btn-ocean-outline btn-sm px-3">
-                                            Chi tiết
-                                        </a>
+                                        <div class="d-inline-flex gap-1">
+                                            <a href="{{ route('orders.show', $order) }}" class="btn btn-ocean-outline btn-sm px-3">
+                                                Chi tiết
+                                            </a>
+                                            <form action="{{ route('orders.reorder', $order) }}" method="POST" class="d-inline">
+                                                @csrf
+                                                <button type="submit" class="btn btn-ocean btn-sm px-3" title="Thêm lại các sách của đơn này vào giỏ">
+                                                    <i class="bi bi-arrow-repeat me-1"></i>Mua lại
+                                                </button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach

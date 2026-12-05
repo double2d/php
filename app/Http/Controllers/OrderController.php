@@ -97,15 +97,86 @@ class OrderController extends Controller
             return back()->withInput()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('orders.show', $order)->with('success', "Đặt hàng thành công! Mã đơn của bạn là {$order->order_code}.");
+        if ($order->payment_method === 'banking') {
+            return redirect()->route('orders.payment', $order);
+        }
+
+        return redirect()->route('orders.success', $order);
     }
 
-    public function index()
+    public function payment(Order $order)
     {
-        $orders = Order::with(['items.book'])
+        if ($order->user_id !== Auth::id()) {
+            abort(403);
+        }
+
+        if ($order->payment_status === 'paid') {
+            return redirect()->route('orders.success', $order);
+        }
+
+        // Cấu hình thông tin tài khoản nhận chuyển khoản (có thể đổi sang số TK thật của bạn)
+        $bankInfo = [
+            'bank_id' => 'MB',
+            'bank_name' => 'MB Bank (Ngân hàng Quân Đội)',
+            'account_no' => '0888213445',
+            'account_name' => 'SONG XANH BOOKS',
+        ];
+
+        $amount = (int) round((float) $order->total_amount);
+        $qrUrl = sprintf(
+            'https://img.vietqr.io/image/%s-%s-compact2.png?amount=%d&addInfo=%s&accountName=%s',
+            $bankInfo['bank_id'],
+            $bankInfo['account_no'],
+            $amount,
+            urlencode($order->order_code),
+            urlencode($bankInfo['account_name'])
+        );
+
+        return view('orders.payment', compact('order', 'bankInfo', 'qrUrl', 'amount'));
+    }
+
+    public function confirmPayment(Order $order)
+    {
+        if ($order->user_id !== Auth::id()) {
+            abort(403);
+        }
+
+        if ($order->status === 'cancelled') {
+            return redirect()->route('orders.show', $order)->with('error', 'Đơn hàng này đã bị hủy.');
+        }
+
+        $order->update([
+            'payment_status' => 'paid',
+            'status' => $order->status === 'pending' ? 'confirmed' : $order->status,
+        ]);
+
+        return redirect()->route('orders.success', $order)
+            ->with('success', 'Xác nhận thanh toán chuyển khoản thành công!');
+    }
+
+    public function success(Order $order)
+    {
+        if ($order->user_id !== Auth::id()) {
+            abort(403);
+        }
+
+        $order->load(['items.book']);
+
+        return view('orders.success', compact('order'));
+    }
+
+    public function index(Request $request)
+    {
+        $query = Order::with(['items.book'])
             ->where('user_id', Auth::id())
-            ->latest()
-            ->paginate(10);
+            ->latest();
+
+        $allowedStatuses = ['pending', 'confirmed', 'shipping', 'completed', 'cancelled'];
+        if (in_array($request->input('status'), $allowedStatuses, true)) {
+            $query->where('status', $request->input('status'));
+        }
+
+        $orders = $query->paginate(10)->withQueryString();
 
         return view('orders.index', compact('orders'));
     }
@@ -140,5 +211,49 @@ class OrderController extends Controller
         });
 
         return back()->with('success', "Đã hủy đơn hàng {$order->order_code}.");
+    }
+
+    public function reorder(Order $order)
+    {
+        if ($order->user_id !== Auth::id()) {
+            abort(403);
+        }
+
+        $order->load('items.book');
+        $cart = Cart::firstOrCreate(['user_id' => Auth::id()]);
+        $addedCount = 0;
+        $skipped = [];
+
+        foreach ($order->items as $oldItem) {
+            $book = $oldItem->book;
+            if (! $book || ! $book->is_active || $book->stock_quantity < 1) {
+                $skipped[] = $book?->title ?? 'Sách không còn tồn tại';
+                continue;
+            }
+
+            $cartItem = $cart->items()->where('book_id', $book->id)->first();
+            $newQty = min($book->stock_quantity, ($cartItem?->quantity ?? 0) + $oldItem->quantity);
+
+            if ($cartItem) {
+                $cartItem->update(['quantity' => $newQty]);
+            } else {
+                $cart->items()->create([
+                    'book_id' => $book->id,
+                    'quantity' => $newQty,
+                ]);
+            }
+            $addedCount++;
+        }
+
+        if ($addedCount === 0) {
+            return back()->with('error', 'Các sách trong đơn này hiện đã hết hàng hoặc ngừng kinh doanh.');
+        }
+
+        $message = "Đã thêm {$addedCount} đầu sách từ đơn {$order->order_code} vào giỏ hàng.";
+        if (! empty($skipped)) {
+            $message .= ' (Bỏ qua do hết hàng: ' . implode(', ', $skipped) . ')';
+        }
+
+        return redirect()->route('cart.index')->with('success', $message);
     }
 }
