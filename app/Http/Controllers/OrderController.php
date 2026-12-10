@@ -9,6 +9,7 @@ use App\Models\OrderItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class OrderController extends Controller
@@ -114,12 +115,11 @@ class OrderController extends Controller
             return redirect()->route('orders.success', $order);
         }
 
-        // Cấu hình thông tin tài khoản nhận chuyển khoản (có thể đổi sang số TK thật của bạn)
         $bankInfo = [
-            'bank_id' => 'MB',
-            'bank_name' => 'MB Bank (Ngân hàng Quân Đội)',
-            'account_no' => '0888213445',
-            'account_name' => 'SONG XANH BOOKS',
+            'bank_id' => config('services.sepay.bank_id', 'MB'),
+            'bank_name' => config('services.sepay.bank_name', 'MB Bank (Ngân hàng Quân Đội)'),
+            'account_no' => config('services.sepay.account_no', '0000858222107'),
+            'account_name' => config('services.sepay.account_name', 'HA TRIEU CHINH'),
         ];
 
         $amount = (int) round((float) $order->total_amount);
@@ -132,7 +132,73 @@ class OrderController extends Controller
             urlencode($bankInfo['account_name'])
         );
 
-        return view('orders.payment', compact('order', 'bankInfo', 'qrUrl', 'amount'));
+        $sepayConfigured = filled(config('services.sepay.api_token'));
+
+        return view('orders.payment', compact('order', 'bankInfo', 'qrUrl', 'amount', 'sepayConfigured'));
+    }
+
+    public function checkPayment(Order $order)
+    {
+        if ($order->user_id !== Auth::id()) {
+            abort(403);
+        }
+
+        if ($order->payment_status === 'paid') {
+            return response()->json([
+                'paid' => true,
+                'redirect_url' => route('orders.success', $order),
+            ]);
+        }
+
+        $token = config('services.sepay.api_token');
+        if (blank($token)) {
+            return response()->json([
+                'paid' => false,
+                'configured' => false,
+            ]);
+        }
+
+        try {
+            $response = Http::withToken($token)
+                ->timeout(8)
+                ->get('https://my.sepay.vn/userapi/transactions/list', [
+                    'account_number' => config('services.sepay.account_no'),
+                    'limit' => 20,
+                ]);
+
+            if ($response->successful()) {
+                $transactions = $response->json('transactions', []);
+                $targetCode = strtoupper(preg_replace('/[^A-Z0-9]/i', '', $order->order_code));
+                $requiredAmount = (float) $order->total_amount;
+
+                foreach ($transactions as $tx) {
+                    $amountIn = (float) ($tx['amount_in'] ?? 0);
+                    $content = strtoupper(preg_replace('/[^A-Z0-9]/i', '', (string) ($tx['transaction_content'] ?? '')));
+
+                    if ($amountIn >= $requiredAmount && $targetCode !== '' && str_contains($content, $targetCode)) {
+                        $order->update([
+                            'payment_status' => 'paid',
+                            'status' => $order->status === 'pending' ? 'confirmed' : $order->status,
+                        ]);
+
+                        return response()->json([
+                            'paid' => true,
+                            'redirect_url' => route('orders.success', $order),
+                        ]);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            return response()->json([
+                'paid' => false,
+                'configured' => true,
+            ]);
+        }
+
+        return response()->json([
+            'paid' => false,
+            'configured' => true,
+        ]);
     }
 
     public function confirmPayment(Order $order)

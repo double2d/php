@@ -26,6 +26,12 @@
                             <div class="mt-2 small text-muted">
                                 <i class="bi bi-clock me-1 text-primary"></i>Thời gian giữ đơn: <strong id="qr-countdown" class="text-primary">15:00</strong>
                             </div>
+                            @if ($sepayConfigured)
+                                <div id="sepay-status" class="mt-2 small fw-semibold text-primary">
+                                    <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                                    Đang chờ tín hiệu chuyển khoản từ MB Bank...
+                                </div>
+                            @endif
                         </div>
 
                         {{-- Cột phải: Thông tin chuyển khoản + Nút xác nhận --}}
@@ -92,6 +98,23 @@
             const s = String(seconds % 60).padStart(2, '0');
             el.textContent = m + ':' + s;
         }, 1000);
+
+        @if ($sepayConfigured)
+            const checkUrl = @json(route('orders.checkPayment', $order));
+            const pollTimer = setInterval(async function () {
+                try {
+                    const res = await fetch(checkUrl, {
+                        headers: { 'Accept': 'application/json' }
+                    });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    if (data.paid && data.redirect_url) {
+                        clearInterval(pollTimer);
+                        window.location.href = data.redirect_url;
+                    }
+                } catch (e) {}
+            }, 3000);
+        @endif
     })();
 </script>
 @endpush
